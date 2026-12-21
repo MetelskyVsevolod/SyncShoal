@@ -39,3 +39,25 @@ Unity 6.7 向けの試作版です。Package Manager の「ディスクからパ
 From a clean standalone checkout at a tested revision, run `python3 Tools~/install.py ../KoiRush` with the game directory as the argument. Review and commit the embedded package and Packages/syncshoal.revision together after the game tests pass. The installer rejects local changes and non-forward updates. It does not commit or push.
 
 テスト済みのコミットをチェックアウトし、ゲームのディレクトリを指定して上記のコマンドを実行します。ゲームのテスト後、パッケージとリビジョンファイルを一緒にコミットしてください。
+
+## UDP lifecycle demo / UDP ライフサイクルの実行例
+
+From the repository root with the .NET 9 SDK, run the demo first and the core checks second.
+.NET 9 SDK を使い、リポジトリのルートでデモ、コアテストの順に実行します。
+
+```sh
+dotnet run --project Samples~/Lifecycle
+dotnet run --project Samples~/Lifecycle -p:CoreChecks=true
+```
+
+Two loopback sockets carry 11 datagrams for one beacon. The sender holds back selected
+snapshots to reproduce late delivery. Watch the beacon stay hidden after a delayed spawn
+and remain at x=30 when an old removal arrives. Success prints 3 spawns, 4 state
+applications and 3 despawns. The four-byte format is for this local trace only.
+This exercises the C# core outside Unity Play mode.
+
+ループバック上の二つのソケットで、ビーコン1個分のデータグラムを11回送ります。
+送信側で一部の状態を保留し、到着順の逆転を再現します。遅れて生成通知が届いても
+ビーコンは非表示のままで、ID の再利用後に古い削除通知が届いても位置は x=30 のままです。
+成功時は生成3回、状態適用4回、削除3回と表示されます。4バイト形式はこのローカルデモ専用です。
+Unity のプレイモード外で C# コアを検証します。
