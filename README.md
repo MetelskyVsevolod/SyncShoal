@@ -1,6 +1,6 @@
 # SyncShoal
 
-**0.1.0 · Unity 6.7 · C# · Experimental**
+**0.2.0 · Unity 6.7 · C# · Experimental**
 
 SyncShoal extracts the reusable networking code from [Koi Rush](https://github.com/MetelskyVsevolod/KoiRush). Keep game rules, authority checks and packet schemas in the game. Use the core in a headless server or Unity.
 
@@ -13,6 +13,21 @@ In Unity Package Manager choose **Install package from disk** and select this fo
 - **InputHistory&lt;T&gt;** records local commands and timestamps. Check Contains before replaying from authoritative state. Use a fresh history per session.
 - **SnapshotBuffer&lt;T&gt;** accepts increasing nonnegative server ticks. Clear on a clock reset. Advance once per simulation tick to get two snapshots and a clamped blend fraction.
 - **Replica&lt;T&gt;** delivers spawn, state and despawn to an ISyncTarget&lt;T&gt;. Route validated messages by object ID. Keep each replica for the session, even across despawns. Increase generation before reusing an ID. Late packets cannot revive an old generation. The game must resend despawns or reconcile from a full roster.
+
+## Route several objects / 複数のオブジェクトを振り分ける
+
+Create one router per session and state type. Register each object once with its own target. The game must determine the sender from a trusted session. The router checks ownership but does not authenticate UDP peers. Use a new ID for an ownership change. Reuse an ID with a higher generation for the same owner only.
+
+```csharp
+// red and blue implement ISyncTarget<int>. Both can start at tick 1.
+var scores = new SyncShoal.ReplicaRouter<int>();
+scores.Register(10, 1, red);
+scores.Register(11, 2, blue);
+scores.Receive(1, 10, 0, 1, 7); // accepted
+scores.Despawn(1, 11, 0, 2);    // ignored, only peer 2 owns object 11
+```
+
+セッションと状態の型ごとにルーターを作り、各 ID に専用の受信先と所有者を登録します。送信者は信頼できるセッションから判定してください。ルーター自体は UDP の送信者を認証しません。所有者が変わる場合は別の ID を使い、同じ所有者で ID を再利用する場合は世代番号を増やします。
 
 ## First remote object
 
@@ -50,14 +65,22 @@ dotnet run --project Samples~/Lifecycle
 dotnet run --project Samples~/Lifecycle -p:CoreChecks=true
 ```
 
-Two loopback sockets carry 11 datagrams for one beacon. The sender holds back selected
+Alternatively, run the sample with Mono / Mono でも実行できます。
+
+```sh
+mkdir -p Samples~/Lifecycle/bin
+mcs -warnaserror+ -out:Samples~/Lifecycle/bin/Lifecycle.exe Runtime/Core/*.cs Samples~/Lifecycle/Lifecycle.cs
+mono Samples~/Lifecycle/bin/Lifecycle.exe
+```
+
+Three loopback sockets carry 13 datagrams for one beacon. A second sender attempts to move and remove the first sender’s object. The demo uses the source port as a local peer ID only. The sender holds back selected
 snapshots to reproduce late delivery. Watch the beacon stay hidden after a delayed spawn
 and remain at x=30 when an old removal arrives. Success prints 3 spawns, 4 state
-applications and 3 despawns. The four-byte format is for this local trace only.
+applications and 3 despawns. The five-byte format is for this local trace only.
 This exercises the C# core outside Unity Play mode.
 
-ループバック上の二つのソケットで、ビーコン1個分のデータグラムを11回送ります。
+ループバック上の三つのソケットで、ビーコン1個分のデータグラムを13回送ります。所有者以外からの移動と削除は無視されます。ポート番号を ID として使うのはローカルデモのみです。
 送信側で一部の状態を保留し、到着順の逆転を再現します。遅れて生成通知が届いても
 ビーコンは非表示のままで、ID の再利用後に古い削除通知が届いても位置は x=30 のままです。
-成功時は生成3回、状態適用4回、削除3回と表示されます。4バイト形式はこのローカルデモ専用です。
+成功時は生成3回、状態適用4回、削除3回と表示されます。5バイト形式はこのローカルデモ専用です。
 Unity のプレイモード外で C# コアを検証します。

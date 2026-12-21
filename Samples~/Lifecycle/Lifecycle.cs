@@ -7,6 +7,7 @@ using SyncShoal;
 sealed class Beacon : ISyncTarget<byte>
 {
     public byte X;
+    public bool Visible => Spawns > Despawns;
     public int Spawns, Updates, Despawns;
     public byte Capture() => X;
     public void OnSpawn() => Spawns++;
@@ -18,23 +19,31 @@ static class Lifecycle
 {
     static void Main()
     {
-        using var receiver = new UdpChannel(0);
-        using var sender = new UdpChannel(IPAddress.Loopback, receiver.Port);
+        using (var receiver = new UdpChannel(0))
+        using (var sender = new UdpChannel(IPAddress.Loopback, receiver.Port))
+        using (var other = new UdpChannel(IPAddress.Loopback, receiver.Port))
+            Run(receiver, sender, other);
+    }
+
+    static void Run(UdpChannel receiver, UdpChannel sender, UdpChannel other)
+    {
         var source = new Beacon();
         var view = new Beacon();
-        var replica = new Replica<byte>(view);
+        var router = new ReplicaRouter<byte>();
+        const byte id = 10;
+        router.Register(id, sender.Port, view);
 
-        // One implicit object ID. Each field fits in one byte for this short trace.
-        byte[] Snapshot(byte generation, byte tick, byte x)
+        // Object ID is the final byte. Each field fits in one byte for this short trace.
+        Func<byte, byte, byte, byte[]> Snapshot = (generation, tick, x) =>
         {
             source.X = x;
-            return new byte[] { 1, generation, tick, source.Capture() };
-        }
-        byte[] Remove(byte generation, byte tick) => new byte[] { 0, generation, tick, 0 };
+            return new byte[] { 1, generation, tick, source.Capture(), id };
+        };
+        Func<byte, byte, byte[]> Remove = (generation, tick) => new byte[] { 0, generation, tick, 0, id };
 
-        void Deliver(string label, byte[] packet, bool expected, bool visible, byte x)
+        Action<string, byte[], bool, bool, byte, UdpChannel> send = (label, packet, expected, visible, x, channel) =>
         {
-            sender.Send(packet);
+            channel.Send(packet);
             var timer = Stopwatch.StartNew();
             byte[] data;
             IPEndPoint peer;
@@ -44,18 +53,22 @@ static class Lifecycle
                     throw new TimeoutException(label);
                 Thread.Sleep(1);
             }
-            if (peer.Port != sender.Port || data.Length != 4 || data[0] > 1)
+            if (!peer.Address.Equals(IPAddress.Loopback) || peer.Port != channel.Port || data.Length != 5 || data[0] > 1)
                 throw new InvalidOperationException("Unexpected datagram");
             bool accepted = data[0] == 1
-                ? replica.Receive(data[1], data[2], data[3])
-                : replica.Despawn(data[1], data[2]);
-            if (accepted != expected || replica.Active != visible || view.X != x)
+                ? router.Receive(peer.Port, data[4], data[1], data[2], data[3])
+                : router.Despawn(peer.Port, data[4], data[1], data[2]);
+            if (accepted != expected || view.Visible != visible || view.X != x)
                 throw new InvalidOperationException(label);
             Console.WriteLine($"{label,-24} {(accepted ? "apply" : "ignore"),6}  " +
-                              (replica.Active ? $"x={view.X}" : "hidden"));
-        }
+                              (view.Visible ? $"x={view.X}" : "hidden"));
+        };
+        Action<string, byte[], bool, bool, byte> Deliver = (label, packet, expected, visible, x) =>
+            send(label, packet, expected, visible, x, sender);
 
         Deliver("spawn", Snapshot(0, 0, 10), true, true, 10);
+        send("foreign move", Snapshot(9, 9, 99), false, true, 10, other);
+        send("foreign removal", Remove(9, 10), false, true, 10, other);
         var late = Snapshot(0, 1, 11);
         Deliver("move", Snapshot(0, 2, 12), true, true, 12);
         Deliver("late move", late, false, true, 12);
