@@ -1,6 +1,6 @@
 # SyncShoal
 
-**0.5.0 · Unity 6.7 · C# · Experimental**
+**0.6.0 · Unity 6.7 · C# · Experimental**
 
 SyncShoal extracts the reusable networking code from [Koi Rush](https://github.com/MetelskyVsevolod/KoiRush). Keep game rules, authority checks and packet schemas in the game. Use the core in a headless server or Unity.
 
@@ -8,7 +8,7 @@ SyncShoal extracts the reusable networking code from [Koi Rush](https://github.c
 
 In Unity Package Manager choose **Install package from disk** and select this folder’s package.json. Alternatively copy the package into Packages/com.metelsky.syncshoal. Use only one installation per project. For Mono builds compile Runtime/Core/*.cs alongside the game. Run `bash Tests~/run.sh` with Mono installed.
 
-- **UdpChannel** connects to an IPv4 server or listens on loopback by default. Poll a bounded number of packets per simulation tick. Network errors surface as SocketException. Trusted LAN prototypes only. No authentication, encryption, relay, guaranteed delivery or browser UDP.
+- **UdpChannel** connects to an IPv4 server or listens on loopback by default. Poll a bounded number of packets per simulation tick. A closed peer port only raises the `Unreachable` counter. Other network errors surface as SocketException. Trusted LAN prototypes only. No authentication, encryption, relay, guaranteed delivery or browser UDP.
 - **PacketDelay** simulates FIFO delay and loss. Pass a seeded Random for repeatable runs.
 - **InputHistory&lt;T&gt;** records local commands and timestamps. Check Contains before replaying from authoritative state. Use a fresh history per session.
 - **SnapshotBuffer&lt;T&gt;** accepts increasing nonnegative server ticks. Clear on a clock reset. Advance once per simulation tick to get two snapshots and a clamped blend fraction.
@@ -92,7 +92,7 @@ The first accepted pose shows the child. Despawn hides it. For custom data imple
 
 ## 日本語
 
-Unity 6.7 向けの試作版です。Package Manager の「ディスクからパッケージをインストール」で package.json を選択します。UDP 通信、遅延とパケットロスの再現、入力の再適用、スナップショット補間を提供します。UDP は信頼できる LAN 内で使用してください。ブラウザ版の通信は対象外です。
+Unity 6.7 向けの試作版です。Package Manager の「ディスクからパッケージをインストール」で package.json を選択します。UDP 通信、遅延とパケットロスの再現、入力の再適用、スナップショット補間を提供します。UDP は信頼できる LAN 内で使用してください。相手のポートが閉じている場合は例外を出さず、`Unreachable` の値を増やして通信を続けます。ブラウザ版の通信は対象外です。
 
 有効な親に SyncPose を追加し、表示用の子を Visual に指定します。受信側で検証した姿勢を Receive に渡し、削除時は Despawn を呼びます。同じ ID の再利用時は世代番号を増やします。独自の状態には ISyncTarget&lt;T&gt; を実装します。送信処理、所有権の判定、パケット形式はゲーム側で管理します。
 
