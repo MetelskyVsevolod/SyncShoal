@@ -1,3 +1,7 @@
+# 0.7.0
+
+Add seeded packet duplication after loss and jitter, with independent payloads and a cumulative copy counter for both queue modes.
+
 # 0.6.2
 
 Restore the visual on re-enable when SyncPose receives updates through ReplicaRouter. Cover routed checkpoints, removals while hidden and object ID reuse.

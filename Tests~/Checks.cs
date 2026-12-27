@@ -130,6 +130,42 @@ class Checks : ISyncTarget<int>
         Test(JitterTrace(725) == JitterTrace(725), "repeatable jitter trace");
     }
 
+    static void CheckDuplicates()
+    {
+        foreach (bool reorder in new[] { false, true })
+        {
+            var link = new PacketDelay(new Random(725), reorder);
+            link.Enqueue(new byte[] { 1 }, 0, 2, 2, 0, 1);
+            link.Enqueue(new byte[] { 2 }, 1, 1, 0);
+            byte[] data;
+            Test(!link.TryTake(1, out data) && link.TryTake(2, out data) && data[0] == 1, "duplicate delay");
+            data[0] = 99;
+            Test(link.TryTake(2, out data) && data[0] == 1 && link.TryTake(2, out data) && data[0] == 2,
+                 "independent duplicate precedes next equal-tick packet");
+            link.SetLossBurst(3, 1);
+            link.Enqueue(data, 3, 0, 0, 0, 1);
+            link.Enqueue(data, 4, 0, 0, 1, 1);
+            Test(link.Dropped == 2 && link.Duplicated == 1 && !link.TryTake(4, out data), "loss wins");
+            foreach (double chance in new[] { -0.1, 1.1, double.NaN })
+            {
+                bool rejected = false;
+                try { link.Enqueue(new byte[1], 5, 0, 0, 0, chance); }
+                catch (ArgumentOutOfRangeException) { rejected = true; }
+                Test(rejected && !link.TryTake(5, out data), "invalid duplicate probability");
+            }
+            var expected = new Random(725);
+            var seeded = new PacketDelay(new Random(725), reorder);
+            for (int i = 0; i < 64; i++)
+            {
+                seeded.Enqueue(new byte[1], i, 0, 0, 0, .25);
+                int count = 0;
+                while (seeded.TryTake(i, out data)) count++;
+                if (count != (expected.NextDouble() < .25 ? 2 : 1))
+                    throw new Exception("unexpected duplicate trace");
+            }
+        }
+    }
+
     static void CheckLossBurst()
     {
         foreach (bool reorder in new[] { false, true })
@@ -225,6 +261,7 @@ class Checks : ISyncTarget<int>
     static void Main()
     {
         CheckUnreachablePeer();
+        CheckDuplicates();
         CheckLossBurst();
         CheckDelay();
         CheckRouting();

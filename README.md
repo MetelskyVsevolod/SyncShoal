@@ -1,6 +1,6 @@
 # SyncShoal
 
-**0.6.2 · Unity 6.7 · C# · Experimental**
+**0.7.0 · Unity 6.7 · C# · Experimental**
 
 SyncShoal extracts the reusable networking code from [Koi Rush](https://github.com/MetelskyVsevolod/KoiRush). Keep game rules, authority checks and packet schemas in the game. Use the core in a headless server or Unity.
 
@@ -30,6 +30,12 @@ before delay. A fixed delay draws no jitter sample.
 方向ごとにキューを用意します。既定は送信順です。並べ替えを有効にすると到着予定が早い順に取り出し、
 同時刻なら送信順を維持します。挿入時間はキューの長さに比例するため、短い遅延のテストに適しています。
 同じ実行環境、シード、入力で再現できます。上の例では 8% の損失判定後、1～9 ティックの遅延を加えます。
+
+## Duplicate packets / パケットの重複
+
+`link.Enqueue(payload, tick, 1, 9, 0.08, 0.25)` gives each surviving datagram a 25% chance of one independent copy at the same due tick. Read `link.Duplicated` for the cumulative number of copies scheduled. Omit the last argument to preserve the original random sequence.
+
+最後の引数に `0.25` を指定すると、損失を免れたパケットの 25% を複製し、同じティックに配信します。複製の累計は `link.Duplicated` で確認できます。省略時は従来の乱数列を維持します。
 
 ## Burst loss / 連続パケット損失
 

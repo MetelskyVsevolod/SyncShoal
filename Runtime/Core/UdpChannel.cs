@@ -106,6 +106,7 @@ namespace SyncShoal
         readonly List<Packet> scheduled;
         readonly Random random;
         public int Dropped { get; private set; }
+        public int Duplicated { get; private set; }
         int burstStart;
         long burstEnd;
 
@@ -136,6 +137,15 @@ namespace SyncShoal
         // Draw a uniform delay from the inclusive range after simulating packet loss.
         public void Enqueue(byte[] data, int tick, int minimumDelay, int maximumDelay, double loss)
         {
+            Enqueue(data, tick, minimumDelay, maximumDelay, loss, 0);
+        }
+
+        // Duplicate surviving packets once at the same due tick. Zero preserves old seeded traces.
+        public void Enqueue(byte[] data, int tick, int minimumDelay, int maximumDelay, double loss,
+                            double duplicateChance)
+        {
+            if (!(duplicateChance >= 0 && duplicateChance <= 1))
+                throw new ArgumentOutOfRangeException(nameof(duplicateChance));
             if (data == null)
                 throw new ArgumentNullException(nameof(data));
             if (minimumDelay < 0)
@@ -153,6 +163,17 @@ namespace SyncShoal
             if (minimumDelay != maximumDelay)
                 delay += (int)(random.NextDouble() * (maximumDelay - minimumDelay + 1.0));
             var packet = new Packet { Due = checked(tick + delay), Data = data };
+            Schedule(packet);
+            if (duplicateChance > 0 && random.NextDouble() < duplicateChance)
+            {
+                packet.Data = (byte[])data.Clone();
+                Schedule(packet);
+                Duplicated++;
+            }
+        }
+
+        void Schedule(Packet packet)
+        {
             if (scheduled == null)
             {
                 packets.Enqueue(packet);
