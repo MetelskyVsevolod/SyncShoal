@@ -1,6 +1,6 @@
 # SyncShoal
 
-**0.7.0 · Unity 6.7 · C# · Experimental**
+**0.8.0 · Unity 6.7 · C# · Experimental**
 
 SyncShoal extracts the reusable networking code from [Koi Rush](https://github.com/MetelskyVsevolod/KoiRush). Keep game rules, authority checks and packet schemas in the game. Use the core in a headless server or Unity.
 
@@ -36,6 +36,12 @@ before delay. A fixed delay draws no jitter sample.
 `link.Enqueue(payload, tick, 1, 9, 0.08, 0.25)` gives each surviving datagram a 25% chance of one independent copy at the same due tick. Read `link.Duplicated` for the cumulative number of copies scheduled. Omit the last argument to preserve the original random sequence.
 
 最後の引数に `0.25` を指定すると、損失を免れたパケットの 25% を複製し、同じティックに配信します。複製の累計は `link.Duplicated` で確認できます。省略時は従来の乱数列を維持します。
+
+## Disconnect and reconnect / 切断と再接続
+
+Call `link.SetConnected(false)` on each simulated direction to discard queued traffic and reject new packets. Each discarded datagram counts toward `Dropped`, including queued copies. Call `link.SetConnected(true)` to resume. This preserves scheduled loss windows and leaves real sockets open.
+
+送受信それぞれのキューで `link.SetConnected(false)` を呼ぶと、待機中のパケットと新たな通信を破棄します。複製分も含めて破棄数を `Dropped` に加算します。`link.SetConnected(true)` で再開します。連続損失の設定と実際のソケットは維持されます。
 
 ## Burst loss / 連続パケット損失
 

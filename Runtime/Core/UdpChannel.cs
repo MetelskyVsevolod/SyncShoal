@@ -110,6 +110,19 @@ namespace SyncShoal
         int burstStart;
         long burstEnd;
 
+        public bool Connected { get; private set; } = true;
+
+        // A hard disconnect discards every queued copy, including delayed duplicates.
+        // Keep burst timing, cumulative diagnostics and the seeded random stream intact.
+        public void SetConnected(bool connected)
+        {
+            Connected = connected;
+            if (connected) return;
+            Dropped += scheduled == null ? packets.Count : scheduled.Count;
+            packets.Clear();
+            scheduled?.Clear();
+        }
+
         // Replace the loss window. Already scheduled datagrams remain in flight.
         public void SetLossBurst(int firstTick, int durationTicks)
         {
@@ -154,7 +167,7 @@ namespace SyncShoal
                 throw new ArgumentOutOfRangeException(nameof(maximumDelay));
             if (!(loss >= 0 && loss <= 1))
                 throw new ArgumentOutOfRangeException(nameof(loss));
-            if (InLossBurst(tick) || (loss > 0 && random.NextDouble() < loss))
+            if (!Connected || InLossBurst(tick) || (loss > 0 && random.NextDouble() < loss))
             {
                 Dropped++;
                 return;

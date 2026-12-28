@@ -1,3 +1,7 @@
+# 0.8.0
+
+Simulate a hard disconnect in PacketDelay. Flush delayed packets and copies, count drops and resume without replaying old traffic.
+
 # 0.7.0
 
 Add seeded packet duplication after loss and jitter, with independent payloads and a cumulative copy counter for both queue modes.

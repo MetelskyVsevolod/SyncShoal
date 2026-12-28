@@ -130,6 +130,32 @@ class Checks : ISyncTarget<int>
         Test(JitterTrace(725) == JitterTrace(725), "repeatable jitter trace");
     }
 
+    static void CheckDisconnect()
+    {
+        foreach (bool reorder in new[] { false, true })
+        {
+            var link = new PacketDelay(new Random(725), reorder);
+            var payload = new byte[] { 5 };
+            link.Enqueue(payload, 0, 10, 10, 0, 1);
+            link.Enqueue(payload, 1, 3, 0);
+            link.SetConnected(false);
+            link.SetConnected(false);
+            Test(!link.Connected && link.Dropped == 3 && link.Duplicated == 1, "flush each queued copy once");
+            link.Enqueue(payload, 2, 0, 0, 0, 1);
+            byte[] packet;
+            Test(!link.TryTake(2, out packet) && link.Dropped == 4 && link.Duplicated == 1,
+                 "offline sends dropped before duplication");
+            link.SetLossBurst(3, 1);
+            link.SetConnected(true);
+            link.Enqueue(payload, 3, 0, 0);
+            link.Enqueue(new byte[] { 9 }, 4, 1, 0);
+            link.SetConnected(true);
+            Test(link.Connected && link.Dropped == 5 && !link.TryTake(4, out packet) &&
+                 link.TryTake(5, out packet) && packet[0] == 9 && !link.TryTake(20, out packet),
+                 "reconnect preserves burst schedule and only delivers new traffic");
+        }
+    }
+
     static void CheckDuplicates()
     {
         foreach (bool reorder in new[] { false, true })
@@ -261,6 +287,7 @@ class Checks : ISyncTarget<int>
     static void Main()
     {
         CheckUnreachablePeer();
+        CheckDisconnect();
         CheckDuplicates();
         CheckLossBurst();
         CheckDelay();
