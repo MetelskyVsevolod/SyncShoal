@@ -98,7 +98,7 @@ namespace SyncShoal
     {
         struct Packet
         {
-            public int Due;
+            public int Enqueued, Due;
             public byte[] Data;
         }
         readonly Queue<Packet> packets = new Queue<Packet>();
@@ -175,7 +175,7 @@ namespace SyncShoal
             int delay = minimumDelay;
             if (minimumDelay != maximumDelay)
                 delay += (int)(random.NextDouble() * (maximumDelay - minimumDelay + 1.0));
-            var packet = new Packet { Due = checked(tick + delay), Data = data };
+            var packet = new Packet { Enqueued = tick, Due = checked(tick + delay), Data = data };
             Schedule(packet);
             if (duplicateChance > 0 && random.NextDouble() < duplicateChance)
             {
@@ -199,18 +199,29 @@ namespace SyncShoal
 
         public bool TryTake(int tick, out byte[] data)
         {
+            return TryTake(tick, out data, out _);
+        }
+
+        // Include time spent behind earlier FIFO entries and waiting for the caller to poll.
+        public bool TryTake(int tick, out byte[] data, out long queuedTicks)
+        {
             data = null;
+            queuedTicks = 0;
+            Packet packet;
             if (scheduled != null)
             {
                 int last = scheduled.Count - 1;
                 if (last < 0 || scheduled[last].Due > tick) return false;
-                data = scheduled[last].Data;
+                packet = scheduled[last];
                 scheduled.RemoveAt(last);
-                return true;
             }
-            if (packets.Count == 0 || packets.Peek().Due > tick)
-                return false;
-            data = packets.Dequeue().Data;
+            else
+            {
+                if (packets.Count == 0 || packets.Peek().Due > tick) return false;
+                packet = packets.Dequeue();
+            }
+            data = packet.Data;
+            queuedTicks = (long)tick - packet.Enqueued;
             return true;
         }
     }

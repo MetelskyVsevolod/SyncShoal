@@ -91,10 +91,10 @@ class Checks : ISyncTarget<int>
         for (int tick = 0; tick <= 72; tick++)
         {
             byte[] packet;
-            while (network.TryTake(tick, out packet))
+            while (network.TryTake(tick, out packet, out long age))
             {
                 int id = packet[0];
-                if (seen[id] || tick - id < 1 || tick - id > 9)
+                if (age != tick - id || seen[id] || tick - id < 1 || tick - id > 9)
                     throw new Exception("duplicate or outside jitter window");
                 seen[id] = true;
                 reordered |= id < previous;
@@ -123,6 +123,14 @@ class Checks : ISyncTarget<int>
              ordered.TryTake(3, out data) && data[0] == 3, "stable ties after overtaking");
         Test(!ordered.TryTake(7, out data) && ordered.TryTake(8, out data) && data[0] == 1 &&
              !ordered.TryTake(8, out data), "delayed packet drains once");
+        long age;
+        Test(fifo.TryTake(8, out data, out age) && age == 7, "FIFO wait includes head-of-line blocking");
+        Test(fifo.TryTake(12, out data, out age) && age == 10, "later poll measures actual wait");
+        Test(!fifo.TryTake(13, out data, out age) && age == 0 && data == null, "no stale timing");
+        ordered.Enqueue(new byte[1], int.MinValue, 0, 0, 0, 1);
+        Test(ordered.TryTake(0, out data, out age) && age == 2147483648L &&
+             ordered.TryTake(int.MaxValue, out data, out age) && age == 4294967295L,
+             "each copy keeps original enqueue time across full tick range");
         bool rejected = false;
         try { ordered.Enqueue(new byte[1], 0, 4, 2, 0); }
         catch (ArgumentOutOfRangeException) { rejected = true; }

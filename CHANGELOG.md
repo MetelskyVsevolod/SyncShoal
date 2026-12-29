@@ -1,3 +1,7 @@
+# 0.9.0
+
+Expose elapsed queue ticks per delivered datagram through a TryTake overload. Existing callers retain their original API and seeded timing.
+
 # 0.8.0
 
 Simulate a hard disconnect in PacketDelay. Flush delayed packets and copies, count drops and resume without replaying old traffic.

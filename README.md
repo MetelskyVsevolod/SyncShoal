@@ -1,6 +1,6 @@
 # SyncShoal
 
-**0.8.0 · Unity 6.7 · C# · Experimental**
+**0.9.0 · Unity 6.7 · C# · Experimental**
 
 SyncShoal extracts the reusable networking code from [Koi Rush](https://github.com/MetelskyVsevolod/KoiRush). Keep game rules, authority checks and packet schemas in the game. Use the core in a headless server or Unity.
 
@@ -30,6 +30,12 @@ before delay. A fixed delay draws no jitter sample.
 方向ごとにキューを用意します。既定は送信順です。並べ替えを有効にすると到着予定が早い順に取り出し、
 同時刻なら送信順を維持します。挿入時間はキューの長さに比例するため、短い遅延のテストに適しています。
 同じ実行環境、シード、入力で再現できます。上の例では 8% の損失判定後、1～9 ティックの遅延を加えます。
+
+## Measuring queue delay / キュー待機時間
+
+Use `link.TryTake(tick, out byte[] bytes, out long queuedTicks)` to measure how many simulation ticks a delivered packet spent in this queue. This includes FIFO blocking and late polling. A failed read returns zero ticks. The measurement excludes real network transit.
+
+配信されたパケットの待機時間をシミュレーションのティック数で取得できます。先行パケットによる待ち時間や取り出しの遅れも含みます。取得失敗時は 0 です。実回線の通信時間は含みません。
 
 ## Duplicate packets / パケットの重複
 
