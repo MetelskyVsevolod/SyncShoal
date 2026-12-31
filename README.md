@@ -1,6 +1,6 @@
 # SyncShoal
 
-**0.9.0 · Unity 6.7 · C# · Experimental**
+**0.10.0 · Unity 6.7 · C# · Experimental**
 
 SyncShoal extracts the reusable networking code from [Koi Rush](https://github.com/MetelskyVsevolod/KoiRush). Keep game rules, authority checks and packet schemas in the game. Use the core in a headless server or Unity.
 
@@ -161,3 +161,15 @@ This exercises the C# core outside Unity Play mode.
 ビーコンは非表示のままで、ID の再利用後に古い削除通知が届いても位置は x=30 のままです。
 成功時は生成3回、状態適用4回、削除3回と表示されます。5バイト形式はこのローカルデモ専用です。
 Unity のプレイモード外で C# コアを検証します。
+
+### Packet traces / パケット履歴
+
+Call `link.SetTraceCapacity(128)` before a test, then `link.ReadTrace()` to
+copy the newest events in recording order. Capacity is 0–65536 per queue.
+Changing it clears the buffer. Zero disables recording. IDs are queue-local.
+A duplicate shares its original ID and sets Copy. Due is absent for rejected
+packets. Delivered is the polling tick for successful dequeues only.
+No payloads or addresses are recorded. Use on the simulation thread.
+
+`SetTraceCapacity(128)` で記録を開始し、`ReadTrace()` で古い順に取得します。
+容量を変更すると履歴が消え、0 で停止します。通信内容とアドレスは記録しません。

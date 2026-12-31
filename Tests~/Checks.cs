@@ -292,6 +292,40 @@ class Checks : ISyncTarget<int>
         }
     }
 
+    static void CheckTrace()
+    {
+        foreach (bool reorder in new[] { false, true })
+        {
+            var link = new PacketDelay(new Random(725), reorder);
+            var bytes = new byte[3];
+            link.Enqueue(bytes, 0, 0, 0);
+            Test(link.ReadTrace().Length == 0, "opt-in trace");
+            link.TryTake(0, out _);
+            link.SetTraceCapacity(4);
+            link.Enqueue(bytes, 1, 2, 2, 0, 1);
+            link.TryTake(5, out _);
+            link.SetConnected(false);
+            var events = link.ReadTrace();
+            Test(events[0].Kind == PacketEventKind.Queued && events[1].Copy &&
+                 events[1].Id == events[0].Id && events[1].Kind == PacketEventKind.Duplicate,
+                 "linked copy");
+            Test(events[2].Delivered == 5 && events[2].Due == 3 && events[2].Size == 3 &&
+                 events[3].Kind == PacketEventKind.Flushed && events[3].Copy, "poll and flush");
+            events[3].Id = -1;
+            link.Enqueue(bytes, 6, 0, 0);
+            link.SetConnected(true);
+            link.SetLossBurst(7, 1);
+            link.Enqueue(bytes, 7, 0, 0);
+            link.Enqueue(bytes, 8, 0, 1);
+            var tail = link.ReadTrace();
+            Test(tail.Length == 4 && tail[0].Id == events[0].Id &&
+                 tail[1].Kind == PacketEventKind.Offline && tail[2].Kind == PacketEventKind.BurstLoss &&
+                 tail[3].Kind == PacketEventKind.RandomLoss && !tail[3].Due.HasValue, "wrap and loss reasons");
+            link.SetTraceCapacity(0);
+            Test(link.ReadTrace().Length == 0, "disable and release");
+        }
+    }
+
     static void Main()
     {
         CheckUnreachablePeer();
@@ -299,6 +333,7 @@ class Checks : ISyncTarget<int>
         CheckDuplicates();
         CheckLossBurst();
         CheckDelay();
+        CheckTrace();
         CheckRouting();
         CheckRecovery();
         var inputs = new InputHistory<int>(3);

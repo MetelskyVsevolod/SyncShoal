@@ -93,11 +93,25 @@ namespace SyncShoal
         public void Dispose() => socket.Close();
     }
 
+    public enum PacketEventKind { Queued, Duplicate, Delivered, BurstLoss, RandomLoss, Offline, Flushed }
+
+    // Metadata only. IDs are local to a queue and shared by a packet and its copy.
+    public struct PacketEvent
+    {
+        public PacketEventKind Kind;
+        public long Id;
+        public int Enqueued, Size;
+        public int? Due, Delivered;
+        public bool Copy;
+    }
+
     // Tick-based delay simulator. The caller transfers ownership of the byte array until delivery.
     public sealed class PacketDelay
     {
         struct Packet
         {
+            public long Id;
+            public bool Copy;
             public int Enqueued, Due;
             public byte[] Data;
         }
@@ -107,6 +121,40 @@ namespace SyncShoal
         readonly Random random;
         public int Dropped { get; private set; }
         public int Duplicated { get; private set; }
+        long sequence;
+        PacketEvent[] trace;
+        int cursor, recorded;
+
+        // Start a fresh ring, or disable recording with zero. No payloads are retained.
+        public void SetTraceCapacity(int capacity)
+        {
+            if (capacity < 0 || capacity > 65536)
+                throw new ArgumentOutOfRangeException(nameof(capacity));
+            trace = capacity == 0 ? null : new PacketEvent[capacity];
+            cursor = recorded = 0;
+        }
+
+        public PacketEvent[] ReadTrace()
+        {
+            var result = new PacketEvent[recorded];
+            for (int i = 0; i < recorded; i++)
+                result[i] = trace[(cursor + trace.Length - recorded + i) % trace.Length];
+            return result;
+        }
+
+        void Record(Packet packet, PacketEventKind kind, int? delivered = null)
+        {
+            if (trace == null) return;
+            trace[cursor] = new PacketEvent {
+                Kind = kind, Id = packet.Id, Copy = packet.Copy, Size = packet.Data.Length,
+                Enqueued = packet.Enqueued, Delivered = delivered,
+                Due = kind == PacketEventKind.Offline || kind == PacketEventKind.BurstLoss ||
+                      kind == PacketEventKind.RandomLoss ? (int?)null : packet.Due
+            };
+            cursor = (cursor + 1) % trace.Length;
+            if (recorded < trace.Length) recorded++;
+        }
+
         int burstStart;
         long burstEnd;
 
@@ -119,6 +167,14 @@ namespace SyncShoal
             Connected = connected;
             if (connected) return;
             Dropped += scheduled == null ? packets.Count : scheduled.Count;
+            if (trace != null)
+            {
+                if (scheduled == null)
+                    foreach (var queued in packets) Record(queued, PacketEventKind.Flushed);
+                else
+                    for (int i = scheduled.Count - 1; i >= 0; i--)
+                        Record(scheduled[i], PacketEventKind.Flushed);
+            }
             packets.Clear();
             scheduled?.Clear();
         }
@@ -167,18 +223,22 @@ namespace SyncShoal
                 throw new ArgumentOutOfRangeException(nameof(maximumDelay));
             if (!(loss >= 0 && loss <= 1))
                 throw new ArgumentOutOfRangeException(nameof(loss));
+            var packet = new Packet { Id = ++sequence, Enqueued = tick, Data = data };
             if (!Connected || InLossBurst(tick) || (loss > 0 && random.NextDouble() < loss))
             {
+                Record(packet, !Connected ? PacketEventKind.Offline :
+                       InLossBurst(tick) ? PacketEventKind.BurstLoss : PacketEventKind.RandomLoss);
                 Dropped++;
                 return;
             }
             int delay = minimumDelay;
             if (minimumDelay != maximumDelay)
                 delay += (int)(random.NextDouble() * (maximumDelay - minimumDelay + 1.0));
-            var packet = new Packet { Enqueued = tick, Due = checked(tick + delay), Data = data };
+            packet.Due = checked(tick + delay);
             Schedule(packet);
             if (duplicateChance > 0 && random.NextDouble() < duplicateChance)
             {
+                packet.Copy = true;
                 packet.Data = (byte[])data.Clone();
                 Schedule(packet);
                 Duplicated++;
@@ -187,6 +247,7 @@ namespace SyncShoal
 
         void Schedule(Packet packet)
         {
+            Record(packet, packet.Copy ? PacketEventKind.Duplicate : PacketEventKind.Queued);
             if (scheduled == null)
             {
                 packets.Enqueue(packet);
@@ -220,6 +281,7 @@ namespace SyncShoal
                 if (packets.Count == 0 || packets.Peek().Due > tick) return false;
                 packet = packets.Dequeue();
             }
+            Record(packet, PacketEventKind.Delivered, tick);
             data = packet.Data;
             queuedTicks = (long)tick - packet.Enqueued;
             return true;

@@ -1,3 +1,7 @@
+# 0.10.0
+
+Add bounded PacketDelay tracing for scheduling, copies, delivery, loss reasons and disconnect flushes. Recording is disabled by default.
+
 # 0.9.0
 
 Expose elapsed queue ticks per delivered datagram through a TryTake overload. Existing callers retain their original API and seeded timing.
