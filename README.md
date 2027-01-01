@@ -173,3 +173,13 @@ No payloads or addresses are recorded. Use on the simulation thread.
 
 `SetTraceCapacity(128)` で記録を開始し、`ReadTrace()` で古い順に取得します。
 容量を変更すると履歴が消え、0 で停止します。通信内容とアドレスは記録しません。
+
+Use `link.SetConnected(false, tick)` and `link.SetConnected(true, tick)` to
+trace an outage even when no packets arrive. LinkDown precedes any Flushed
+events. LinkUp marks recovery. Both use ID 0, size 0 and Enqueued for the
+transition tick. Repeating the current state emits nothing. Omit the tick
+to keep packet-only traces.
+
+通信がない間も切断と復帰を記録するには `SetConnected` の第2引数にティックを
+渡します。LinkDown はキュー破棄の前、LinkUp は復帰時に記録されます。
+どちらも ID とサイズは0で、Enqueued が切り替え時刻です。同じ状態の指定は無視されます。

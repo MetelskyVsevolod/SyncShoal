@@ -93,7 +93,7 @@ namespace SyncShoal
         public void Dispose() => socket.Close();
     }
 
-    public enum PacketEventKind { Queued, Duplicate, Delivered, BurstLoss, RandomLoss, Offline, Flushed }
+    public enum PacketEventKind { Queued, Duplicate, Delivered, BurstLoss, RandomLoss, Offline, Flushed, LinkDown, LinkUp }
 
     // Metadata only. IDs are local to a queue and shared by a packet and its copy.
     public struct PacketEvent
@@ -145,12 +145,17 @@ namespace SyncShoal
         void Record(Packet packet, PacketEventKind kind, int? delivered = null)
         {
             if (trace == null) return;
-            trace[cursor] = new PacketEvent {
+            Append(new PacketEvent {
                 Kind = kind, Id = packet.Id, Copy = packet.Copy, Size = packet.Data.Length,
                 Enqueued = packet.Enqueued, Delivered = delivered,
                 Due = kind == PacketEventKind.Offline || kind == PacketEventKind.BurstLoss ||
                       kind == PacketEventKind.RandomLoss ? (int?)null : packet.Due
-            };
+            });
+        }
+
+        void Append(PacketEvent entry)
+        {
+            trace[cursor] = entry;
             cursor = (cursor + 1) % trace.Length;
             if (recorded < trace.Length) recorded++;
         }
@@ -159,6 +164,19 @@ namespace SyncShoal
         long burstEnd;
 
         public bool Connected { get; private set; } = true;
+
+        // Timed transitions use reserved ID 0 and store the boundary tick in Enqueued.
+        // Record the boundary before any flushed packets, even on an idle link.
+        public void SetConnected(bool connected, int tick)
+        {
+            if (Connected == connected) return;
+            if (trace != null)
+                Append(new PacketEvent {
+                    Kind = connected ? PacketEventKind.LinkUp : PacketEventKind.LinkDown,
+                    Enqueued = tick
+                });
+            SetConnected(connected);
+        }
 
         // A hard disconnect discards every queued copy, including delayed duplicates.
         // Keep burst timing, cumulative diagnostics and the seeded random stream intact.

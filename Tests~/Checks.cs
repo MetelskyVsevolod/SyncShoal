@@ -326,6 +326,34 @@ class Checks : ISyncTarget<int>
         }
     }
 
+    static void CheckLinkTrace()
+    {
+        foreach (bool reorder in new[] { false, true })
+        {
+            var link = new PacketDelay(new Random(7), reorder);
+            link.SetTraceCapacity(16);
+            link.SetConnected(true, 0);
+            link.Enqueue(new byte[4], 1, 8, 8, 0, 1);
+            link.SetConnected(false, 2);
+            link.SetConnected(false, 3);
+            link.SetConnected(true, 12);
+            link.SetConnected(true, 13);
+            var events = link.ReadTrace();
+            Test(events.Length == 6 && events[2].Kind == PacketEventKind.LinkDown &&
+                 events[2].Enqueued == 2 && events[2].Id == 0 && events[2].Due == null &&
+                 events[3].Kind == PacketEventKind.Flushed && events[4].Copy &&
+                 events[5].Kind == PacketEventKind.LinkUp && events[5].Enqueued == 12,
+                 "idle reconnect and single disconnect boundary before both flushes");
+            link.Enqueue(new byte[1], 14, 0, 0);
+            Test(link.Dropped == 2 && link.ReadTrace()[6].Id == 2 &&
+                 link.TryTake(14, out byte[] payload) && payload.Length == 1,
+                 "markers preserve packet sequence and counters");
+            link.SetTraceCapacity(0);
+            link.SetConnected(false, 15);
+            Test(!link.Connected && link.ReadTrace().Length == 0, "timed outage without tracing");
+        }
+    }
+
     static void Main()
     {
         CheckUnreachablePeer();
@@ -334,6 +362,7 @@ class Checks : ISyncTarget<int>
         CheckLossBurst();
         CheckDelay();
         CheckTrace();
+        CheckLinkTrace();
         CheckRouting();
         CheckRecovery();
         var inputs = new InputHistory<int>(3);

@@ -1,3 +1,7 @@
+# 0.11.0
+
+Record timed disconnect and reconnect boundaries in PacketDelay traces, including idle links. The original untimed overload keeps its packet-only behavior.
+
 # 0.10.0
 
 Add bounded PacketDelay tracing for scheduling, copies, delivery, loss reasons and disconnect flushes. Recording is disabled by default.
